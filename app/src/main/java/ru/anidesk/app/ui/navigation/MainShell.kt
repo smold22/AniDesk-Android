@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,6 +27,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,10 +42,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
+import ru.anidesk.app.core.provider.YummyAnimeProvider
+import ru.anidesk.app.core.provider.YummyAuthStore
 import ru.anidesk.app.core.network.SessionStore
 import ru.anidesk.app.core.settings.SettingsStore
-import ru.anidesk.app.ui.screens.AccountScreen
+import ru.anidesk.app.ui.screens.AuthEntryScreen
+import ru.anidesk.app.ui.screens.LoginScreen
+import ru.anidesk.app.ui.screens.YummyLoginScreen
 import ru.anidesk.app.ui.screens.BookmarksScreen
 import ru.anidesk.app.ui.screens.CollectionsScreen
 import ru.anidesk.app.ui.screens.DiscoverScreen
@@ -54,6 +60,11 @@ import ru.anidesk.app.ui.screens.HomeScreen
 import ru.anidesk.app.ui.screens.NotificationsScreen
 import ru.anidesk.app.ui.screens.ProfileScreen
 import ru.anidesk.app.ui.screens.SettingsScreen
+import ru.anidesk.app.ui.seasonal.LocalSeasonalDecorationsEnabled
+import ru.anidesk.app.ui.seasonal.SeasonalBarDecoration
+import ru.anidesk.app.ui.seasonal.SeasonalOverlay
+import ru.anidesk.app.ui.seasonal.SeasonalTheme
+import ru.anidesk.app.ui.seasonal.rememberSeasonalTheme
 import ru.anidesk.app.ui.theme.Carmine
 import ru.anidesk.app.ui.theme.MainText
 import ru.anidesk.app.ui.theme.NavBarBackground
@@ -71,8 +82,10 @@ private val TABS = listOf(
 
 @Composable
 fun MainShell(
-    api: AnixartApi,
+    api: AnimeProvider,
+    yummyProvider: YummyAnimeProvider,
     sessionStore: SessionStore,
+    yummyAuthStore: YummyAuthStore,
     settingsStore: SettingsStore,
     token: String?,
     authSkipped: Boolean,
@@ -82,10 +95,23 @@ fun MainShell(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val seasonalDecorations by settingsStore.seasonalDecorationsEnabled
+        .collectAsStateWithLifecycle(initialValue = true)
+    val seasonalTheme = rememberSeasonalTheme()
 
+    CompositionLocalProvider(LocalSeasonalDecorationsEnabled provides seasonalDecorations) {
     androidx.compose.material3.Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0.dp),
+        topBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding(),
+            ) {
+                SeasonalBarDecoration()
+            }
+        },
         bottomBar = {
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.material3.LocalRippleConfiguration provides null,
@@ -111,7 +137,13 @@ fun MainShell(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(if (selected) Carmine.copy(alpha = 0.15f) else Color.Transparent)
+                                        .background(
+                                            when {
+                                                !selected -> Color.Transparent
+                                                seasonalTheme == SeasonalTheme.HALLOWEEN -> Color(0x66FF7A1A)
+                                                else -> Carmine.copy(alpha = 0.15f)
+                                            }
+                                        )
                                         .padding(horizontal = 16.dp, vertical = 4.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -142,18 +174,27 @@ fun MainShell(
             }
         },
     ) { innerPadding ->
-        MainNavHost(
-            navController = navController,
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            startDestination = "home",
-            api = api,
-            sessionStore = sessionStore,
-            settingsStore = settingsStore,
-            onOpenSearch = onOpenSearch,
-            onOpenRelease = onOpenRelease,
-        )
+        ) {
+            MainNavHost(
+                navController = navController,
+                modifier = Modifier.fillMaxSize(),
+                startDestination = "home",
+                api = api,
+                yummyProvider = yummyProvider,
+                sessionStore = sessionStore,
+                yummyAuthStore = yummyAuthStore,
+                token = token,
+                settingsStore = settingsStore,
+                onOpenSearch = onOpenSearch,
+                onOpenRelease = onOpenRelease,
+            )
+            SeasonalOverlay()
+        }
+    }
     }
 }
 
@@ -162,8 +203,11 @@ private fun MainNavHost(
     navController: androidx.navigation.NavHostController,
     modifier: Modifier = Modifier,
     startDestination: String,
-    api: AnixartApi,
+    api: AnimeProvider,
+    yummyProvider: YummyAnimeProvider,
     sessionStore: SessionStore,
+    yummyAuthStore: YummyAuthStore,
+    token: String?,
     settingsStore: SettingsStore,
     onOpenSearch: () -> Unit,
     onOpenRelease: (Int) -> Unit,
@@ -174,18 +218,38 @@ private fun MainNavHost(
         modifier = modifier,
     ) {
         composable("login") {
-            AccountScreen(
-                api = api,
-                sessionStore = sessionStore,
-                onLoggedIn = {
+            val yummySession by yummyAuthStore.session.collectAsStateWithLifecycle()
+            AuthEntryScreen(
+                anixartLoggedIn = token != null,
+                yummyLoggedIn = yummySession != null,
+                onAnixart = { navController.navigate("anixart_login") { launchSingleTop = true } },
+                onYummy = { navController.navigate("yummy_login") { launchSingleTop = true } },
+                onSkip = {
+                    navController.navigate("home") {
+                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                onContinue = {
                     navController.navigate("profile") {
                         popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                         launchSingleTop = true
                         restoreState = true
                     }
                 },
-                onSkip = {
-                    navController.navigate("home") {
+            )
+        }
+        composable("anixart_login") {
+            LoginScreen(api = api, sessionStore = sessionStore)
+        }
+        composable("yummy_login") {
+            YummyLoginScreen(
+                yummyProvider = yummyProvider,
+                yummyAuthStore = yummyAuthStore,
+                onBack = { navController.popBackStack() },
+                onLoggedIn = {
+                    navController.navigate("profile") {
                         popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                         launchSingleTop = true
                         restoreState = true
@@ -269,6 +333,7 @@ private fun MainNavHost(
             ProfileScreen(
                 api = api,
                 sessionStore = sessionStore,
+                yummyAuthStore = yummyAuthStore,
                 settingsStore = settingsStore,
                 onOpenRelease = onOpenRelease,
                 onBack = {
@@ -278,8 +343,15 @@ private fun MainNavHost(
                         restoreState = true
                     }
                 },
-                onOpenLogin = {
-                    navController.navigate("login") {
+                onOpenAnixartLogin = {
+                    navController.navigate("anixart_login") {
+                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                onOpenYummyLogin = {
+                    navController.navigate("yummy_login") {
                         popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                         launchSingleTop = true
                         restoreState = true

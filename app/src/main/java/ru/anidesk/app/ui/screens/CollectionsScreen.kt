@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -65,8 +65,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.network.Profile
+import ru.anidesk.app.ui.seasonal.seasonalCardDecor
 import ru.anidesk.app.core.network.Release
 import ru.anidesk.app.core.network.SessionStore
 import ru.anidesk.app.core.network.UserCollection
@@ -87,7 +88,7 @@ import ru.anidesk.app.ui.theme.ThirdText
  */
 @Composable
 fun CollectionsScreen(
-    api: AnixartApi,
+    api: AnimeProvider,
     sessionStore: SessionStore,
     settingsStore: SettingsStore,
     onOpenRelease: (Int) -> Unit,
@@ -277,7 +278,6 @@ fun CollectionsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         if (editorOpen) {
             CollectionEditorScreen(
@@ -956,7 +956,7 @@ private fun MyCollectionsEmptyState(onCreate: () -> Unit) {
 
 @Composable
 internal fun AddReleaseDialog(
-    api: AnixartApi,
+    api: AnimeProvider,
     onDismiss: () -> Unit,
     onAdd: (release: Release) -> Unit,
 ) {
@@ -1024,7 +1024,7 @@ internal fun AddReleaseDialog(
                             .weight(1f, fill = false),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(results, key = { it.id }) { release ->
+                        itemsIndexed(results, key = { index, item -> "${item.id}_$index" }) { _, release ->
                             ReleaseSearchRow(
                                 release = release,
                                 onClick = { onAdd(release) },
@@ -1063,7 +1063,8 @@ private fun ReleaseSearchRow(
             modifier = Modifier
                 .size(width = 120.dp, height = 68.dp)
                 .clip(RoundedCornerShape(6.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .seasonalCardDecor(release.id),
             contentScale = ContentScale.Crop,
         )
         Spacer(Modifier.width(12.dp))

@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.network.UserCollection
 import ru.anidesk.app.ui.theme.AltBackground
 import ru.anidesk.app.ui.theme.Carmine
@@ -62,7 +62,7 @@ import ru.anidesk.app.ui.theme.ThirdText
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AddToCollectionSheet(
-    api: AnixartApi,
+    api: AnimeProvider,
     profileId: Int,
     releaseId: Int,
     onDismiss: () -> Unit,

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -77,7 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import ru.anidesk.app.AniDeskApplication
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.notifications.NotificationPreferences
 import ru.anidesk.app.core.notifications.Notifications
 import ru.anidesk.app.core.settings.SettingsStore
@@ -116,7 +115,7 @@ private val REWIND_OPTIONS = listOf(
 
 @Composable
 fun SettingsScreen(
-    api: AnixartApi,
+    api: AnimeProvider,
     settingsStore: SettingsStore,
     onBack: () -> Unit,
     onOpenDonate: () -> Unit = {},
@@ -140,7 +139,7 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsMain(
-    api: AnixartApi,
+    api: AnimeProvider,
     settingsStore: SettingsStore,
     onBack: () -> Unit,
     onOpen: (Int) -> Unit,
@@ -168,7 +167,6 @@ private fun SettingsMain(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         ScreenTitle("Настройки", onBack = onBack)
         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant, thickness = 1.dp)
@@ -324,7 +322,6 @@ private fun PlaybackSettings(settingsStore: SettingsStore, onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         SubScreenHeader("Воспроизведение", onBack)
         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant, thickness = 1.dp)
@@ -459,6 +456,8 @@ private fun AppearanceSettings(settingsStore: SettingsStore, onBack: () -> Unit)
     val scope = rememberCoroutineScope()
     var viewType by remember { mutableIntStateOf(0) }
     var showViewTypeDialog by remember { mutableStateOf(false) }
+    val seasonalDecorations by settingsStore.seasonalDecorationsEnabled
+        .collectAsStateWithLifecycle(initialValue = true)
 
     LaunchedEffect(Unit) {
         viewType = settingsStore.viewType.first()
@@ -468,7 +467,6 @@ private fun AppearanceSettings(settingsStore: SettingsStore, onBack: () -> Unit)
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         SubScreenHeader("Оформление", onBack)
         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant, thickness = 1.dp)
@@ -479,6 +477,21 @@ private fun AppearanceSettings(settingsStore: SettingsStore, onBack: () -> Unit)
                 title = "Вид отображения",
                 summary = VIEW_TYPE_OPTIONS.firstOrNull { it.first == viewType }?.second ?: "",
                 onClick = { showViewTypeDialog = true },
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Filled.Palette,
+                title = "Праздничное оформление",
+                summary = "Гирлянда, снегопад, призраки, паутина и тыквы по праздникам",
+                trailing = {
+                    Switch(
+                        checked = seasonalDecorations,
+                        onCheckedChange = {
+                            scope.launch { settingsStore.setSeasonalDecorationsEnabled(it) }
+                        },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Carmine),
+                    )
+                },
             )
         }
     }
@@ -524,12 +537,15 @@ private fun AppearanceSettings(settingsStore: SettingsStore, onBack: () -> Unit)
 // ---------- Данные ----------
 
 @Composable
-private fun DataSettings(api: AnixartApi, settingsStore: SettingsStore, onBack: () -> Unit) {
+private fun DataSettings(api: AnimeProvider, settingsStore: SettingsStore, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var cacheCleared by remember { mutableStateOf(false) }
     var apiEndpoint by remember { mutableStateOf(SettingsStore.DEFAULT_API_ENDPOINT) }
     var showApiDialog by remember { mutableStateOf(false) }
+    val providerMode by settingsStore.providerMode.collectAsStateWithLifecycle(initialValue = 0)
+    var showProviderDialog by remember { mutableStateOf(false) }
+    val providerLabels = listOf("Авто (Anixart → YummyAnime)", "Только Anixart", "Только YummyAnime")
 
     LaunchedEffect(Unit) {
         apiEndpoint = settingsStore.apiEndpoint.first()
@@ -539,12 +555,18 @@ private fun DataSettings(api: AnixartApi, settingsStore: SettingsStore, onBack: 
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         SubScreenHeader("Данные", onBack)
         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant, thickness = 1.dp)
 
         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            SettingsRow(
+                icon = Icons.Filled.Storage,
+                title = "Источник данных",
+                summary = providerLabels[providerMode],
+                onClick = { showProviderDialog = true },
+            )
+            SettingsDivider()
             SettingsRow(
                 icon = Icons.Filled.Storage,
                 title = "Эндпоинт API",
@@ -566,6 +588,46 @@ private fun DataSettings(api: AnixartApi, settingsStore: SettingsStore, onBack: 
                 },
             )
         }
+    }
+
+    if (showProviderDialog) {
+        AlertDialog(
+            onDismissRequest = { showProviderDialog = false },
+            title = { Text("Источник данных") },
+            text = {
+                Column {
+                    providerLabels.forEachIndexed { index, label ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (providerMode == index) Carmine.copy(alpha = 0.25f) else Color.Transparent)
+                                .clickable {
+                                    scope.launch { settingsStore.setProviderMode(index) }
+                                    showProviderDialog = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Text(text = label, fontSize = 15.sp, color = MainText)
+                            if (providerMode == index) {
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = Carmine,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showProviderDialog = false }) { Text("Отмена") }
+            },
+        )
     }
 
     if (showApiDialog) {
@@ -646,7 +708,6 @@ private fun AboutSettings(updateManager: UpdateManager, onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         SubScreenHeader("О приложении", onBack)
         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant, thickness = 1.dp)

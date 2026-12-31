@@ -29,12 +29,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.network.Episode
 import ru.anidesk.app.core.network.Release
 import ru.anidesk.app.core.settings.SettingsStore
 import ru.anidesk.app.player.PlayerQuality
-import ru.anidesk.app.player.SourceParsers
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -89,7 +88,7 @@ object EpisodeDownloader {
     fun download(
         context: Context,
         settingsStore: SettingsStore,
-        api: AnixartApi,
+        api: AnimeProvider,
         release: Release,
         dubberId: Int,
         sourceId: Int,
@@ -97,7 +96,7 @@ object EpisodeDownloader {
         episode: Episode,
         quality: Int = 0,
     ) {
-        val key = key(release.id, sourceId, episode.position)
+        val key = key(api.canonicalId(release.id), sourceId, episode.position)
         if (isDownloading(key)) return
         _states.update { it + (key to State.Downloading(0f)) }
         val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -166,13 +165,14 @@ object EpisodeDownloader {
     suspend fun deleteAll(
         context: Context,
         settingsStore: SettingsStore,
+        api: AnimeProvider,
         release: Release,
         keys: Collection<String>,
     ) {
         for (key in keys) {
             _states.update { it + (key to State.Idle) }
         }
-        settingsStore.removeDownloadedForRelease(release.id)
+        settingsStore.removeDownloadedForRelease(api.canonicalId(release.id))
         val folder = sanitizeFolder(release.titleRu)
         if (Build.VERSION.SDK_INT >= 29) {
             runCatching {
@@ -202,7 +202,7 @@ object EpisodeDownloader {
 
     private suspend fun downloadEpisode(
         context: Context,
-        api: AnixartApi,
+        api: AnimeProvider,
         release: Release,
         dubberId: Int,
         sourceId: Int,
@@ -218,7 +218,7 @@ object EpisodeDownloader {
         repeat(6) { attempt ->
             try {
                 coroutineContext.ensureActive()
-                val links = SourceParsers.parse(episode.url, sourceName)
+                val links = api.resolveStream(episode.url, sourceName)
                 val target = selectTarget(links, quality)
                 val fileName = "${release.titleRu} серия ${episode.position}"
                 val folder = sanitizeFolder(release.titleRu)

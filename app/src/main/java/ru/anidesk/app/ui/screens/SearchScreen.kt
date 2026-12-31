@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.network.Release
 import ru.anidesk.app.ui.components.ErrorBox
 import ru.anidesk.app.ui.components.HeaderIconButton
@@ -53,7 +53,7 @@ import ru.anidesk.app.ui.theme.ThirdText
 
 @Composable
 fun SearchScreen(
-    api: AnixartApi,
+    api: AnimeProvider,
     settingsStore: ru.anidesk.app.core.settings.SettingsStore,
     onBack: () -> Unit,
     onOpenRelease: (Int) -> Unit,

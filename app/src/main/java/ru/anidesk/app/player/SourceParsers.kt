@@ -43,6 +43,9 @@ object SourceParsers {
                 val lower = sourceName.lowercase()
                 when {
                     lower.contains("kodik") -> kodik(episodeUrl)
+                    lower.contains("aksor") -> aksor(episodeUrl)
+                    lower.contains("cvh") -> cvh(episodeUrl)
+                    lower.contains("alloha") -> alloha(episodeUrl)
                     lower.contains("anilibria") || lower.contains("liberty") || lower.contains("libria") ->
                         anilibria(episodeUrl)
 
@@ -207,6 +210,117 @@ object SourceParsers {
         return runCatching {
             Base64.decode(shifted, Base64.DEFAULT).toString(Charsets.UTF_8)
         }.getOrDefault("")
+    }
+
+    // ---------- Aksor (YummyAnime) ----------
+
+    private fun aksor(url: String): Map<String, String> {
+        val segments = runCatching { url.toHttpUrl().pathSegments }.getOrNull().orEmpty()
+        val videoIndex = segments.indexOf("video")
+        val hash = (if (videoIndex >= 0) segments.getOrNull(videoIndex + 1) else segments.lastOrNull())
+            ?.takeIf { it.isNotBlank() }
+            ?: return emptyMap()
+        val origin = "https://player.aksor.tv"
+        val headers = mapOf(
+            "Referer" to url,
+            "User-Agent" to DESKTOP_UA,
+            "Accept" to "application/json",
+            "Accept-Language" to "ru-RU,ru;q=0.9",
+        )
+        val api = "$origin/api/video/$hash"
+        fetch(api, headers)?.let { body ->
+            val qualities = runCatching { json.parseToJsonElement(body).jsonObject["qualities"]?.jsonObject }
+                .getOrNull()
+            if (qualities != null && qualities.isNotEmpty()) {
+                val result = LinkedHashMap<String, String>()
+                for (key in listOf("q360", "q480", "q720", "q1080", "q2k", "q4k")) {
+                    val stream = qualities[key]?.jsonPrimitive?.contentOrNull?.trim()
+                        ?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+                        ?: continue
+                    val label = when (key) {
+                        "q2k" -> "2K"
+                        "q4k" -> "4K"
+                        else -> "${key.removePrefix("q")}p"
+                    }
+                    result[label] = stream.replace(" ", "%20")
+                }
+                if (result.isNotEmpty()) return result
+            }
+        }
+        val html = fetch(url, headers + ("Accept" to "text/html")) ?: return emptyMap()
+        val meta = Regex("""<meta[^>]+name=["']video_url["'][^>]+content=["']([^"']+)["']""")
+            .find(html)?.groupValues?.get(1)?.trim()
+            ?.takeIf { it.isNotBlank() && !it.contains("{{") }
+            ?: return emptyMap()
+        return mapOf("auto" to meta.replace(" ", "%20"))
+    }
+
+    // ---------- CVH (YummyAnime / cdnvideohub) ----------
+
+    private fun cvh(url: String): Map<String, String> {
+        val origin = "https://ru.yummyani.me"
+        val headers = mapOf(
+            "Origin" to origin,
+            "x-origin" to origin,
+            "Referer" to "$origin/",
+            "User-Agent" to DESKTOP_UA,
+            "Accept" to "application/json",
+        )
+        val html = fetch(url, headers + ("Accept" to "text/html")) ?: return emptyMap()
+        val query = runCatching { url.toHttpUrl().queryParameterNames.associateWith { url.toHttpUrl().queryParameter(it) } }
+            .getOrNull().orEmpty()
+        val titleId = query["anime_id"] ?: return emptyMap()
+        val episode = query["episode"] ?: "1"
+        val voice = query["dubbing_code"].orEmpty()
+        val pub = Regex("""data-publisher-id=["'](\d+)["']""").find(html)?.groupValues?.get(1) ?: "745"
+        val aggr = Regex("""data-aggregator=["']([^"']+)["']""").find(html)?.groupValues?.get(1) ?: "mali"
+        val playlist = fetch(
+            "https://plapi.cdnvideohub.com/api/v1/player/sv/playlist?pub=$pub&id=$titleId&aggr=$aggr&inct=true&ep=$episode",
+            headers,
+        ) ?: return emptyMap()
+        val items = runCatching { json.parseToJsonElement(playlist).jsonObject["items"]?.jsonArray }
+            .getOrNull() ?: return emptyMap()
+        val parsedItems = items.mapNotNull { runCatching { it.jsonObject }.getOrNull() }
+        val item = parsedItems
+            .firstOrNull { entry ->
+                voice.isNotBlank() && entry["voiceStudio"]?.jsonPrimitive?.contentOrNull
+                    ?.contains(voice, ignoreCase = true) == true
+            }
+            ?: parsedItems.firstOrNull()
+            ?: return emptyMap()
+        val vkId = item["vkId"]?.jsonPrimitive?.contentOrNull ?: return emptyMap()
+        val video = fetch("https://plapi.cdnvideohub.com/api/v1/player/sv/video/$vkId", headers)
+            ?: return emptyMap()
+        val sources = runCatching { json.parseToJsonElement(video).jsonObject["sources"]?.jsonObject }
+            .getOrNull() ?: return emptyMap()
+        val hls = sources["hlsUrl"]?.jsonPrimitive?.contentOrNull
+        val dash = sources["dashUrl"]?.jsonPrimitive?.contentOrNull
+        val mpeg = sources["mpegLowUrl"]?.jsonPrimitive?.contentOrNull
+        return buildMap {
+            hls?.takeIf { it.isNotBlank() }?.let { put("auto", it.replace(" ", "%20")) }
+            dash?.takeIf { it.isNotBlank() }?.let { put("1080", it.replace(" ", "%20")) }
+            mpeg?.takeIf { it.isNotBlank() && !containsKey("auto") }?.let { put("auto", it.replace(" ", "%20")) }
+        }
+    }
+
+    // ---------- Alloha (YummyAnime) ----------
+
+    private fun alloha(url: String): Map<String, String> {
+        val html = fetch(
+            url,
+            mapOf(
+                "Referer" to "https://yani.tv/",
+                "User-Agent" to DESKTOP_UA,
+                "Accept" to "text/html",
+            ),
+        ) ?: return emptyMap()
+        val stream = Regex("""(?:["'](?:hls|master|stream|video_url|src)["']\s*:\s*["']([^"']+\.m3u8[^"']*)["'])""")
+            .find(html)?.groupValues?.get(1)
+            ?: Regex("""(https?:\\?/\\?/[^"'\s<>]+\.m3u8[^"'\s<>]*)""")
+                .find(html)?.groupValues?.get(1)?.replace("\\/", "/")
+            ?: return emptyMap()
+        val clean = stream.replace("\\/", "/").replace("&amp;", "&")
+        return mapOf("auto" to if (clean.startsWith("//")) "https:$clean" else clean)
     }
 
     // ---------- Sibnet ----------

@@ -5,9 +5,11 @@ import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.HorizontalDivider
@@ -25,18 +27,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.network.Release
 import ru.anidesk.app.core.settings.SettingsStore
 import ru.anidesk.app.ui.components.ErrorBox
 import ru.anidesk.app.ui.components.LoadingIndicator
 import ru.anidesk.app.ui.components.ReleaseGrid
 import ru.anidesk.app.ui.components.TabHeader
+import ru.anidesk.app.ui.seasonal.SeasonalEmptyIllustration
+import ru.anidesk.app.ui.seasonal.SeasonalTheme
+import ru.anidesk.app.ui.seasonal.rememberSeasonalTheme
 import ru.anidesk.app.ui.theme.ThirdText
 
 @Composable
 fun HistoryScreen(
-    api: AnixartApi,
+    api: AnimeProvider,
     settingsStore: SettingsStore,
     onOpenRelease: (Int) -> Unit,
     onBack: () -> Unit,
@@ -53,7 +58,7 @@ fun HistoryScreen(
     LaunchedEffect(Unit) {
         try {
             val res = api.history(0)
-            releases = res.content
+            releases = res.content.distinctBy { it.id }
             endReached = res.content.isEmpty()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -68,7 +73,6 @@ fun HistoryScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         TabHeader("Продолжить просмотр", onBack)
         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant, thickness = 1.dp)
@@ -79,7 +83,13 @@ fun HistoryScreen(
                 modifier = Modifier.fillMaxSize().padding(48.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Пока пусто", color = ThirdText, fontSize = 14.sp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (rememberSeasonalTheme() == SeasonalTheme.HALLOWEEN) {
+                        SeasonalEmptyIllustration(Modifier.size(120.dp))
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Text("Пока пусто", color = ThirdText, fontSize = 14.sp)
+                }
             }
             else -> ReleaseGrid(
                 releases = releases,

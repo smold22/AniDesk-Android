@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -56,7 +55,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.notifications.EpisodeNotificationsWorker
 import ru.anidesk.app.core.notifications.NotificationHistoryStore
 import ru.anidesk.app.core.notifications.StoredNotification
@@ -81,7 +80,7 @@ private enum class NotifFilter(val title: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(
-    api: AnixartApi,
+    api: AnimeProvider,
     onOpenRelease: (Int) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -223,7 +222,6 @@ fun NotificationsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         Row(
             modifier = Modifier

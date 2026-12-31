@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import ru.anidesk.app.core.network.Release
+import ru.anidesk.app.ui.seasonal.seasonalCardDecor
 import ru.anidesk.app.ui.theme.BrightSun
 import ru.anidesk.app.ui.theme.CompletedBlue
 import ru.anidesk.app.ui.theme.DroppedRed
@@ -122,7 +123,8 @@ fun ReleaseCard(
                 .fillMaxWidth()
                 .aspectRatio(posterAspectRatio)
                 .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .seasonalCardDecor(release.id),
         ) {
             PosterPlaceholder(
                 modifier = Modifier
@@ -219,7 +221,8 @@ fun ReleaseListItem(
                 .width(86.dp)
                 .aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(6.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .seasonalCardDecor(release.id),
         ) {
             PosterPlaceholder(
                 modifier = Modifier

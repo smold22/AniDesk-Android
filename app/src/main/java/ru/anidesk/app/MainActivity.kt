@@ -40,7 +40,9 @@ class MainActivity : ComponentActivity() {
             AniDeskTheme(themeMode = themeMode) {
                 AniDeskApp(
                     api = app.api,
+                    yummyProvider = app.yummyProvider,
                     sessionStore = app.sessionStore,
+                    yummyAuthStore = app.yummyAuthStore,
                     settingsStore = app.settingsStore,
                     notificationReleaseId = notificationReleaseId.intValue,
                     notificationEvent = notificationEvent.intValue,

@@ -44,7 +44,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.network.SessionStore
 import ru.anidesk.app.ui.auth.VkOAuthActivity
 import ru.anidesk.app.ui.theme.MainText
@@ -52,7 +52,7 @@ import ru.anidesk.app.ui.theme.PlayerRed
 import ru.anidesk.app.ui.theme.SecondaryText
 
 @Composable
-fun LoginScreen(api: AnixartApi, sessionStore: SessionStore) {
+fun LoginScreen(api: AnimeProvider, sessionStore: SessionStore) {
     var login by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }

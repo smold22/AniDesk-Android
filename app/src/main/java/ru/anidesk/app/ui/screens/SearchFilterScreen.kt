@@ -44,7 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.network.Type
 import ru.anidesk.app.ui.components.HeaderIconButton
 import ru.anidesk.app.ui.theme.Carmine
@@ -134,7 +134,7 @@ object SearchFilterOptions {
 
 @Composable
 fun SearchFilterScreen(
-    api: AnixartApi,
+    api: AnimeProvider,
     initial: SearchFilter,
     onApply: (SearchFilter) -> Unit,
     onClose: () -> Unit,
@@ -150,7 +150,7 @@ fun SearchFilterScreen(
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun PhoneChipFilter(
-    api: AnixartApi,
+    api: AnimeProvider,
     initial: SearchFilter,
     onApply: (SearchFilter) -> Unit,
     onClose: () -> Unit,

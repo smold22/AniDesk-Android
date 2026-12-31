@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,7 +57,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.network.Release
 import ru.anidesk.app.ui.components.ErrorBox
 import ru.anidesk.app.ui.components.Format
@@ -67,6 +66,7 @@ import ru.anidesk.app.ui.components.PosterPlaceholder
 import ru.anidesk.app.ui.components.ReleaseGrid
 import ru.anidesk.app.ui.components.TabHeader
 import ru.anidesk.app.ui.components.ReleaseStatusBar
+import ru.anidesk.app.ui.seasonal.seasonalCardDecor
 import ru.anidesk.app.ui.theme.AltBackground
 import ru.anidesk.app.ui.theme.Carmine
 import ru.anidesk.app.ui.theme.SecondaryText
@@ -86,7 +86,7 @@ private val BOOKMARK_TABS = listOf("История") + BOOKMARK_TYPES.map { it.s
 
 @Composable
 fun BookmarksScreen(
-    api: AnixartApi,
+    api: AnimeProvider,
     settingsStore: ru.anidesk.app.core.settings.SettingsStore,
     onOpenRelease: (Int) -> Unit,
     onBack: () -> Unit,
@@ -119,7 +119,7 @@ fun BookmarksScreen(
         endReached = false
         page = 0
         try {
-            val res = fetchPage(tabIndex, 0)
+            val res = fetchPage(tabIndex, 0).distinctBy { it.id }
             releases = res
             endReached = res.isEmpty()
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -172,7 +172,6 @@ fun BookmarksScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         TabHeader("Закладки", onBack)
         Row(
@@ -257,7 +256,7 @@ fun BookmarksScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(vertical = 4.dp),
                     ) {
-                        items(releases.size, key = { releases[it].id }) { index ->
+                        items(releases.size, key = { "${releases[it].id}_$it" }) { index ->
                             val release = releases[index]
                             HistoryListItem(
                                 release = release,
@@ -384,7 +383,8 @@ private fun HistoryListItem(
                 .width(86.dp)
                 .aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(6.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .seasonalCardDecor(release.id),
         ) {
             PosterPlaceholder(
                 modifier = Modifier.fillMaxSize(),

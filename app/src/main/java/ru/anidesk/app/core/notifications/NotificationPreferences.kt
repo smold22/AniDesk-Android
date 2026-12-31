@@ -3,7 +3,7 @@ package ru.anidesk.app.core.notifications
 import android.util.Log
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.settings.SettingsStore
 
 /**
@@ -18,7 +18,7 @@ object NotificationPreferences {
     private val DEFAULT_STATUSES = (0..5).toList()
     private val mutex = Mutex()
 
-    suspend fun ensureConfigured(api: AnixartApi, settings: SettingsStore) = mutex.withLock {
+    suspend fun ensureConfigured(api: AnimeProvider, settings: SettingsStore) = mutex.withLock {
         if (settings.getServerNotificationPrefsVersion() >= CONFIG_VERSION) {
             Log.i(TAG, "already configured (version ${settings.getServerNotificationPrefsVersion()})")
             return@withLock

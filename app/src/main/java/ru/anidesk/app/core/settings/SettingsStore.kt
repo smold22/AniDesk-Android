@@ -27,6 +27,8 @@ class SettingsStore(private val context: Context) {
     private val PLAYBACK_POSITIONS = stringSetPreferencesKey("playback_positions")
     private val DUBBER_SOURCES = stringSetPreferencesKey("dubber_sources")
     private val API_ENDPOINT = stringPreferencesKey("api_endpoint")
+    private val PROVIDER_MODE = stringPreferencesKey("provider_mode")
+    private val ACTIVE_ACCOUNT = intPreferencesKey("active_account")
     private val DOWNLOADED_EPISODES = stringSetPreferencesKey("downloaded_episodes")
     private val NEW_EPISODES_ENABLED = booleanPreferencesKey("new_episodes_notifications_enabled")
     private val EPISODE_BASELINE = stringSetPreferencesKey("episode_baseline")
@@ -34,6 +36,7 @@ class SettingsStore(private val context: Context) {
     private val NOTIFICATION_SEEN = stringSetPreferencesKey("notification_seen_ids")
     private val NOTIFICATIONS_INITIALIZED = booleanPreferencesKey("notifications_initialized")
     private val SERVER_PREFS_VERSION = intPreferencesKey("server_notification_prefs_version")
+    private val SEASONAL_DECORATIONS_ENABLED = booleanPreferencesKey("seasonal_decorations_enabled")
 
     /** 0 = системная, 1 = светлая, 2 = тёмная */
     val theme: Flow<Int> = context.settingsDataStore.data.map { it[THEME] ?: 0 }
@@ -59,6 +62,21 @@ class SettingsStore(private val context: Context) {
     /** Выбранный хост API Anixart */
     val apiEndpoint: Flow<String> = context.settingsDataStore.data.map {
         normalizeApiHost(it[API_ENDPOINT] ?: DEFAULT_API_ENDPOINT)
+    }
+
+    /** Режим источника данных: 0 = авто, 1 = только Anixart, 2 = только YummyAnime */
+    val providerMode: Flow<Int> = context.settingsDataStore.data.map {
+        it[PROVIDER_MODE]?.toIntOrNull()?.coerceIn(0, 2) ?: 0
+    }
+
+    /** Активный аккаунт для истории, избранного и оценок: 0 = Anixart, 1 = YummyAnime */
+    val activeAccount: Flow<Int> = context.settingsDataStore.data.map {
+        it[ACTIVE_ACCOUNT]?.coerceIn(0, 1) ?: 0
+    }
+
+    /** Праздничное оформление: гирлянда, снегопад, призраки, паутина */
+    val seasonalDecorationsEnabled: Flow<Boolean> = context.settingsDataStore.data.map {
+        it[SEASONAL_DECORATIONS_ENABLED] ?: true
     }
 
     suspend fun setTheme(value: Int) {
@@ -91,6 +109,18 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setApiEndpoint(value: String) {
         context.settingsDataStore.edit { it[API_ENDPOINT] = normalizeApiHost(value) }
+    }
+
+    suspend fun setSeasonalDecorationsEnabled(value: Boolean) {
+        context.settingsDataStore.edit { it[SEASONAL_DECORATIONS_ENABLED] = value }
+    }
+
+    suspend fun setProviderMode(value: Int) {
+        context.settingsDataStore.edit { it[PROVIDER_MODE] = value.coerceIn(0, 2).toString() }
+    }
+
+    suspend fun setActiveAccount(value: Int) {
+        context.settingsDataStore.edit { it[ACTIVE_ACCOUNT] = value.coerceIn(0, 1) }
     }
 
     /** Уведомления о новых сериях */

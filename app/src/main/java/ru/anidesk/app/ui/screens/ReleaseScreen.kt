@@ -96,7 +96,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.ClipEntry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.network.Dubber
 import ru.anidesk.app.core.network.Episode
 import ru.anidesk.app.core.network.Release
@@ -105,12 +105,13 @@ import ru.anidesk.app.core.network.Source
 import ru.anidesk.app.core.settings.SettingsStore
 import ru.anidesk.app.downloads.EpisodeDownloader
 import ru.anidesk.app.player.PlayerQuality
-import ru.anidesk.app.player.SourceParsers
 import ru.anidesk.app.ui.components.ErrorBox
 import ru.anidesk.app.ui.components.Format
 import ru.anidesk.app.ui.components.HeaderIconButton
 import ru.anidesk.app.ui.components.LoadingIndicator
 import ru.anidesk.app.ui.components.PosterPlaceholder
+import ru.anidesk.app.ui.seasonal.seasonalButtonDecor
+import ru.anidesk.app.ui.seasonal.seasonalCardDecor
 import ru.anidesk.app.ui.theme.Carmine
 import ru.anidesk.app.ui.theme.MainText
 import ru.anidesk.app.ui.theme.PlayerRed
@@ -136,7 +137,7 @@ private val BOOKMARK_TYPES = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReleaseScreen(
-    api: AnixartApi,
+    api: AnimeProvider,
     sessionStore: SessionStore,
     settingsStore: SettingsStore,
     releaseId: Int,
@@ -245,7 +246,8 @@ fun ReleaseScreen(
                                 enabled = (r.episodesReleased ?: 0) > 0 && !r.isViewBlocked,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(46.dp),
+                                    .height(46.dp)
+                                    .seasonalButtonDecor(),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = PlayerRed),
                                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -468,7 +470,8 @@ private fun ReleaseHeader(r: Release, onBack: () -> Unit) {
                 .width(130.dp)
                 .height(185.dp)
                 .clip(RoundedCornerShape(6.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .seasonalCardDecor(r.id),
         ) {
             PosterPlaceholder(modifier = Modifier.fillMaxSize())
             AsyncImage(
@@ -644,7 +647,8 @@ private fun LazyListScope.releaseRowsItems(
                                 .fillMaxWidth()
                                 .aspectRatio(2f / 3f)
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .seasonalCardDecor(related.id),
                         ) {
                             PosterPlaceholder(
                                 modifier = Modifier.fillMaxSize(),
@@ -733,7 +737,7 @@ private fun ReleaseInfoGrid(r: Release) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EpisodePickerSheet(
-    api: AnixartApi,
+    api: AnimeProvider,
     settingsStore: SettingsStore,
     release: Release,
     onDismiss: () -> Unit,
@@ -771,7 +775,7 @@ private fun EpisodePickerSheet(
             val dubbersRes = api.getDubbers(release.id)
             dubbers = dubbersRes.types
             if (dubbers.isNotEmpty()) {
-                val saved = settingsStore.getDubberSource(release.id)
+                val saved = settingsStore.getDubberSource(api.canonicalId(release.id))
                 selectedDubber = saved.first
                     ?.let { d -> dubbers.firstOrNull { it.id == d } }
                     ?.id
@@ -845,7 +849,7 @@ private fun EpisodePickerSheet(
                         val src = res.sources.firstOrNull()?.id
                         selectedSource = src
                         if (src != null) {
-                            settingsStore.setDubberSource(release.id, d.id, src)
+                            settingsStore.setDubberSource(api.canonicalId(release.id), d.id, src)
                         }
                         loadEpisodes()
                     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -861,7 +865,7 @@ private fun EpisodePickerSheet(
                 scope.launch {
                     loadEpisodes()
                     selectedDubber?.let {
-                        runCatching { settingsStore.setDubberSource(release.id, it, s.id) }
+                        runCatching { settingsStore.setDubberSource(api.canonicalId(release.id), it, s.id) }
                     }
                 }
             },
@@ -872,7 +876,7 @@ private fun EpisodePickerSheet(
 
 @Composable
 private fun EpisodePickerContent(
-    api: AnixartApi,
+    api: AnimeProvider,
     settingsStore: SettingsStore,
     release: Release,
     dubbers: List<Dubber>,
@@ -921,6 +925,7 @@ private fun EpisodePickerContent(
                 }
             }
             DeleteAllButton(
+                api = api,
                 settingsStore = settingsStore,
                 release = release,
                 episodes = episodes,
@@ -1037,7 +1042,7 @@ private fun EpisodePickerContent(
 
 @Composable
 private fun DownloadAllButton(
-    api: AnixartApi,
+    api: AnimeProvider,
     settingsStore: SettingsStore,
     release: Release,
     dubberId: Int,
@@ -1051,14 +1056,14 @@ private fun DownloadAllButton(
     LaunchedEffect(Unit) {
         EpisodeDownloader.states.collect { states = it }
     }
-    val keys = episodes.map { EpisodeDownloader.key(release.id, sourceId, it.position) }.toSet()
+    val keys = episodes.map { EpisodeDownloader.key(api.canonicalId(release.id), sourceId, it.position) }.toSet()
     val downloading = states.filterKeys { it in keys }.values.count { it is EpisodeDownloader.State.Downloading }
     var showQualityDialog by remember { mutableStateOf(false) }
 
     fun downloadAll(quality: Int) {
         scope.launch {
             for (ep in episodes) {
-                val key = EpisodeDownloader.key(release.id, sourceId, ep.position)
+                val key = EpisodeDownloader.key(api.canonicalId(release.id), sourceId, ep.position)
                 if (EpisodeDownloader.isDownloading(key)) continue
                 if (settingsStore.isEpisodeDownloaded(key)) continue
                 EpisodeDownloader.download(
@@ -1122,6 +1127,7 @@ private fun DownloadAllButton(
     val firstEpisode = episodes.firstOrNull()
     if (showQualityDialog && firstEpisode != null) {
         DownloadQualityDialog(
+            api = api,
             episode = firstEpisode,
             sourceName = sourceName,
             onDismiss = { showQualityDialog = false },
@@ -1135,6 +1141,7 @@ private fun DownloadAllButton(
 
 @Composable
 private fun DeleteAllButton(
+    api: AnimeProvider,
     settingsStore: SettingsStore,
     release: Release,
     episodes: List<Episode>,
@@ -1144,7 +1151,7 @@ private fun DeleteAllButton(
     val scope = rememberCoroutineScope()
     var confirmOpen by remember { mutableStateOf(false) }
     val downloaded by settingsStore.downloadedEpisodes.collectAsState(initial = emptySet())
-    val hasDownloaded = downloaded.any { it.startsWith("${release.id}:") }
+    val hasDownloaded = downloaded.any { it.startsWith("${api.canonicalId(release.id)}:") }
     if (!hasDownloaded) return
 
     TextButton(onClick = { confirmOpen = true }, shape = RoundedCornerShape(8.dp)) {
@@ -1170,9 +1177,10 @@ private fun DeleteAllButton(
                             EpisodeDownloader.deleteAll(
                                 context = context,
                                 settingsStore = settingsStore,
+                                api = api,
                                 release = release,
                                 keys = episodes.map {
-                                    EpisodeDownloader.key(release.id, sourceId, it.position)
+                                    EpisodeDownloader.key(api.canonicalId(release.id), sourceId, it.position)
                                 },
                             )
                         }
@@ -1192,7 +1200,7 @@ private fun DeleteAllButton(
 
 @Composable
 private fun EpisodeDownloadButton(
-    api: AnixartApi,
+    api: AnimeProvider,
     settingsStore: SettingsStore,
     release: Release,
     dubberId: Int?,
@@ -1203,7 +1211,7 @@ private fun EpisodeDownloadButton(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val key = remember(release.id, sourceId, episode.position) {
-        EpisodeDownloader.key(release.id, sourceId ?: 0, episode.position)
+        EpisodeDownloader.key(api.canonicalId(release.id), sourceId ?: 0, episode.position)
     }
     var flowState by remember { mutableStateOf<EpisodeDownloader.State>(EpisodeDownloader.stateOf(key)) }
     var persistedDone by remember { mutableStateOf(false) }
@@ -1322,6 +1330,7 @@ private fun EpisodeDownloadButton(
 
     if (showQualityDialog) {
         DownloadQualityDialog(
+            api = api,
             episode = episode,
             sourceName = sourceName,
             onDismiss = { showQualityDialog = false },
@@ -1335,6 +1344,7 @@ private fun EpisodeDownloadButton(
 
 @Composable
 private fun DownloadQualityDialog(
+    api: AnimeProvider,
     episode: Episode,
     sourceName: String,
     onDismiss: () -> Unit,
@@ -1344,7 +1354,7 @@ private fun DownloadQualityDialog(
         mutableStateOf<List<Pair<Int, String>>?>(null)
     }
     LaunchedEffect(episode.url, sourceName) {
-        val links = runCatching { SourceParsers.parse(episode.url, sourceName) }
+        val links = runCatching { api.resolveStream(episode.url, sourceName) }
             .getOrDefault(emptyMap())
         options = PlayerQuality.labels(links)
     }

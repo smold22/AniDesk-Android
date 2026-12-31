@@ -125,7 +125,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     state.copy(
                         releases = (state.releases + res.content).distinctBy { release -> release.id },
                         page = next,
-                        endReached = res.content.isEmpty(),
+                        endReached = !hasMore(res, next),
                         loadingMore = false,
                     )
                 }
@@ -149,7 +149,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                             country = tab.country,
                         )
                         _state.update {
-                            it.copy(releases = res.content, page = 0, endReached = res.content.isEmpty())
+                            it.copy(releases = res.content, page = 0, endReached = !hasMore(res, 0))
                         }
                     }
                     HomeTab.Schedule -> {
@@ -194,7 +194,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                             country = tab.country,
                         )
                         _state.update {
-                            it.copy(releases = res.content, endReached = res.content.isEmpty(), loading = false)
+                            it.copy(releases = res.content, endReached = !hasMore(res, 0), loading = false)
                         }
                     }
                     HomeTab.Schedule -> {
@@ -208,6 +208,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    private fun hasMore(res: PageableResponse<Release>, page: Int): Boolean =
+        res.content.isNotEmpty() && (res.totalPageCount <= 0 || page + 1 < res.totalPageCount)
 
     private suspend fun fetchSchedule(): List<Pair<String, List<Release>>> {
         val res = api.schedule()

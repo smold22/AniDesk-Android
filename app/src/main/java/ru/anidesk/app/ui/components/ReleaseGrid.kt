@@ -67,7 +67,7 @@ fun ReleaseGrid(
             }
             itemsIndexed(
                 releases,
-                key = { _, item -> item.id },
+                key = { index, item -> "${item.id}_$index" },
                 span = { _, _ -> GridItemSpan(if (listMode) maxLineSpan else 1) },
             ) { index, release ->
                 val cardModifier = Modifier

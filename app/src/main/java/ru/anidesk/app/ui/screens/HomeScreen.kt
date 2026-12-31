@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,7 +46,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.network.Release
 import ru.anidesk.app.ui.components.ErrorBox
 import ru.anidesk.app.ui.components.LoadingIndicator
@@ -59,7 +59,7 @@ import ru.anidesk.app.ui.theme.ThirdText
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    api: AnixartApi,
+    api: AnimeProvider,
     settingsStore: ru.anidesk.app.core.settings.SettingsStore,
     onOpenRelease: (Int) -> Unit,
     onOpenSearch: () -> Unit,
@@ -85,7 +85,6 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         HomeHeader(
             notificationCount = notificationCount,
@@ -134,14 +133,16 @@ fun HomeScreen(
                         listMode = listMode,
                     )
                 else -> {
-                    ReleaseGrid(
-                        releases = state.releases,
-                        onOpenRelease = onOpenRelease,
-                        listMode = listMode,
-                        loadingMore = state.loadingMore,
-                        onLoadMore = { viewModel.loadNextPage() },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    key(state.tabIndex) {
+                        ReleaseGrid(
+                            releases = state.releases,
+                            onOpenRelease = onOpenRelease,
+                            listMode = listMode,
+                            loadingMore = state.loadingMore,
+                            onLoadMore = { viewModel.loadNextPage() },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }

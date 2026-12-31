@@ -112,10 +112,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.network.Dubber
 import ru.anidesk.app.core.network.Episode
-import ru.anidesk.app.player.SourceParsers
 import ru.anidesk.app.ui.theme.PlayerRed
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -146,7 +145,7 @@ private data class PreloadedEpisode(
 @OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
-    api: AnixartApi,
+    api: AnimeProvider,
     releaseId: Int,
     dubberId: Int,
     sourceId: Int,
@@ -246,7 +245,7 @@ fun PlayerScreen(
 
     val mediaSession = remember { mutableStateOf<MediaSession?>(null) }
 
-    fun positionKey(position: Int) = "$releaseId:$currentSourceId:$position"
+    fun positionKey(position: Int) = "${api.canonicalId(releaseId)}:$currentSourceId:$position"
 
     fun savePosition() {
         val ep = currentEpisode ?: return
@@ -439,6 +438,13 @@ fun PlayerScreen(
                     "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
                 )
             )
+        } else if (currentSourceName.contains("Aksor", ignoreCase = true)) {
+            dataSourceFactory.setDefaultRequestProperties(
+                mapOf(
+                    "Referer" to "https://player.aksor.tv/",
+                    "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                )
+            )
         } else {
             dataSourceFactory.setDefaultRequestProperties(emptyMap())
         }
@@ -457,7 +463,7 @@ fun PlayerScreen(
         }
         preloadJob = scope.launch {
             configureDataSourceHeaders()
-            val parsed = runCatching { SourceParsers.parse(next.url, currentSourceName) }
+            val parsed = runCatching { api.resolveStream(next.url, currentSourceName) }
                 .onFailure { android.util.Log.w("Player", "preload parse failed: ${it.message}") }
                 .getOrNull()
                 ?: return@launch
@@ -502,7 +508,7 @@ fun PlayerScreen(
                 }
             } else {
                 activePreloadItem = null
-                val parsed = SourceParsers.parse(ep.url, currentSourceName)
+                val parsed = api.resolveStream(ep.url, currentSourceName)
                 if (parsed.isEmpty()) {
                     error = "Не удалось получить ссылку на видео"
                     return

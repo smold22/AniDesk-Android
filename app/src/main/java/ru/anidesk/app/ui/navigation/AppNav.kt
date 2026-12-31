@@ -14,27 +14,34 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import kotlinx.coroutines.flow.first
-import ru.anidesk.app.core.network.AnixartApi
+import kotlinx.coroutines.launch
+import ru.anidesk.app.core.provider.AnimeProvider
+import ru.anidesk.app.core.provider.YummyAnimeProvider
+import ru.anidesk.app.core.provider.YummyAuthStore
+import ru.anidesk.app.core.provider.YummySession
 import ru.anidesk.app.core.network.SessionStore
 import ru.anidesk.app.core.notifications.Notifications
 import ru.anidesk.app.core.settings.SettingsStore
+import ru.anidesk.app.ui.screens.AuthEntryScreen
 import ru.anidesk.app.ui.screens.LoginScreen
 import ru.anidesk.app.ui.screens.PlayerScreen
 import ru.anidesk.app.ui.screens.ReleaseScreen
 import ru.anidesk.app.ui.screens.SearchScreen
+import ru.anidesk.app.ui.screens.YummyLoginScreen
 
 object Routes {
     const val LOGIN = "login"
+    const val ANIXART_LOGIN = "anixart_login"
+    const val YUMMY_LOGIN = "yummy_login"
     const val MAIN = "main"
     const val SEARCH = "search"
     const val RELEASE = "release/{releaseId}"
@@ -53,26 +60,34 @@ object Routes {
 
 @Composable
 fun AniDeskApp(
-    api: AnixartApi,
+    api: AnimeProvider,
+    yummyProvider: YummyAnimeProvider,
     sessionStore: SessionStore,
+    yummyAuthStore: YummyAuthStore,
     settingsStore: SettingsStore,
     notificationReleaseId: Int = 0,
     notificationEvent: Int = 0,
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
-    var token by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var anixartToken by remember { mutableStateOf<String?>(null) }
+    var yummySession by remember { mutableStateOf<YummySession?>(null) }
     var authSkipped by remember { mutableStateOf(false) }
-    var tokenLoaded by remember { mutableStateOf(false) }
+    var anixartLoaded by remember { mutableStateOf(false) }
+    var yummyLoaded by remember { mutableStateOf(false) }
     var authSkippedLoaded by remember { mutableStateOf(false) }
+
+    val loaded = anixartLoaded && yummyLoaded && authSkippedLoaded
+    val loggedIn = anixartToken != null || yummySession != null
 
     var permissionRequested by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { }
 
-    LaunchedEffect(token) {
-        if (!permissionRequested && token != null && Build.VERSION.SDK_INT >= 33) {
+    LaunchedEffect(loggedIn) {
+        if (!permissionRequested && loggedIn && Build.VERSION.SDK_INT >= 33) {
             permissionRequested = true
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -80,8 +95,8 @@ fun AniDeskApp(
 
     // Уведомление открывает релиз независимо от авторизации: карточка релиза
     // доступна и без входа. notificationEvent позволяет повторно открыть тот же релиз.
-    LaunchedEffect(notificationEvent, notificationReleaseId, tokenLoaded, authSkippedLoaded) {
-        if (!tokenLoaded || !authSkippedLoaded || notificationReleaseId <= 0) {
+    LaunchedEffect(notificationEvent, notificationReleaseId, loaded) {
+        if (!loaded || notificationReleaseId <= 0) {
             return@LaunchedEffect
         }
         val currentRoute = navController.currentDestination?.route
@@ -96,8 +111,15 @@ fun AniDeskApp(
 
     LaunchedEffect(Unit) {
         sessionStore.token.collect {
-            token = it
-            tokenLoaded = true
+            anixartToken = it
+            anixartLoaded = true
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        yummyAuthStore.session.collect {
+            yummySession = it
+            yummyLoaded = true
         }
     }
 
@@ -108,27 +130,44 @@ fun AniDeskApp(
         }
     }
 
-    LaunchedEffect(token, tokenLoaded) {
-        if (!tokenLoaded) return@LaunchedEffect
-        api.token = token
-        if (token != null && navController.currentDestination?.route == Routes.LOGIN) {
-            navController.navigate(Routes.MAIN) {
-                popUpTo(Routes.LOGIN) { inclusive = true }
+    LaunchedEffect(anixartToken, anixartLoaded) {
+        if (!anixartLoaded) return@LaunchedEffect
+        api.token = anixartToken
+        if (anixartToken != null) {
+            Notifications.runImmediately(context)
+            val route = navController.currentDestination?.route
+            if (route == Routes.ANIXART_LOGIN || route == Routes.YUMMY_LOGIN) {
+                navController.navigate(Routes.MAIN) {
+                    popUpTo(Routes.LOGIN) { inclusive = true }
+                }
             }
         }
-        // Принудительный переход на вход нужен только при выходе из аккаунта,
-        // а не на экране релиза, открытом из уведомления без авторизации.
-        if (token == null && navController.currentDestination?.route == Routes.MAIN) {
+    }
+
+    LaunchedEffect(yummySession, yummyLoaded) {
+        if (!yummyLoaded) return@LaunchedEffect
+        if (yummySession != null) {
+            Notifications.runImmediately(context)
+            val route = navController.currentDestination?.route
+            if (route == Routes.ANIXART_LOGIN || route == Routes.YUMMY_LOGIN) {
+                navController.navigate(Routes.MAIN) {
+                    popUpTo(Routes.LOGIN) { inclusive = true }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(loggedIn, loaded, authSkipped) {
+        if (!loaded) return@LaunchedEffect
+        val route = navController.currentDestination?.route ?: return@LaunchedEffect
+        if (!loggedIn && !authSkipped && route == Routes.MAIN) {
             navController.navigate(Routes.LOGIN) {
                 popUpTo(0) { inclusive = true }
             }
         }
-        if (token != null) {
-            Notifications.runImmediately(context)
-        }
     }
 
-    if (!tokenLoaded || !authSkippedLoaded) {
+    if (!loaded) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -139,18 +178,51 @@ fun AniDeskApp(
 
     NavHost(
         navController = navController,
-        startDestination = if (token != null) Routes.MAIN else Routes.LOGIN,
+        startDestination = if (loggedIn) Routes.MAIN else Routes.LOGIN,
     ) {
         composable(Routes.LOGIN) {
+            AuthEntryScreen(
+                anixartLoggedIn = anixartToken != null,
+                yummyLoggedIn = yummySession != null,
+                onAnixart = { navController.navigate(Routes.ANIXART_LOGIN) { launchSingleTop = true } },
+                onYummy = { navController.navigate(Routes.YUMMY_LOGIN) { launchSingleTop = true } },
+                onSkip = {
+                    scope.launch {
+                        sessionStore.setAuthSkipped(true)
+                        navController.navigate(Routes.MAIN) {
+                            popUpTo(Routes.LOGIN) { inclusive = true }
+                        }
+                    }
+                },
+                onContinue = {
+                    navController.navigate(Routes.MAIN) {
+                        popUpTo(Routes.LOGIN) { inclusive = true }
+                    }
+                },
+            )
+        }
+
+        composable(Routes.ANIXART_LOGIN) {
             LoginScreen(api = api, sessionStore = sessionStore)
+        }
+
+        composable(Routes.YUMMY_LOGIN) {
+            YummyLoginScreen(
+                yummyProvider = yummyProvider,
+                yummyAuthStore = yummyAuthStore,
+                onBack = { navController.popBackStack() },
+                onLoggedIn = {},
+            )
         }
 
         composable(Routes.MAIN) {
             MainShell(
                 api = api,
+                yummyProvider = yummyProvider,
                 sessionStore = sessionStore,
+                yummyAuthStore = yummyAuthStore,
                 settingsStore = settingsStore,
-                token = token,
+                token = anixartToken,
                 authSkipped = authSkipped,
                 onOpenSearch = { navController.navigate(Routes.SEARCH) },
                 onOpenRelease = { id -> navController.navigate(Routes.release(id)) },

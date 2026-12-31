@@ -30,7 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -71,10 +71,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import ru.anidesk.app.core.network.AnixartApi
+import ru.anidesk.app.core.provider.AnimeProvider
 import ru.anidesk.app.core.network.Release
 import ru.anidesk.app.core.network.UserCollection
 import ru.anidesk.app.ui.components.TabHeader
+import ru.anidesk.app.ui.seasonal.seasonalCardDecor
 import ru.anidesk.app.ui.theme.AltBackground
 import ru.anidesk.app.ui.theme.Carmine
 import ru.anidesk.app.ui.theme.MainText
@@ -85,7 +86,7 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun CollectionEditorScreen(
-    api: AnixartApi,
+    api: AnimeProvider,
     existing: UserCollection?,
     initialReleases: List<Release>,
     applyWindowInsets: Boolean = true,
@@ -412,7 +413,7 @@ internal fun CollectionEditorScreen(
                     )
                 }
             }
-            items(releases, key = { it.id }) { release ->
+            itemsIndexed(releases, key = { index, item -> "${item.id}_$index" }) { _, release ->
                 EditorReleaseRow(
                     release = release,
                     enabled = !saving,
@@ -602,7 +603,8 @@ private fun EditorReleaseRow(
             modifier = Modifier
                 .size(width = 84.dp, height = 50.dp)
                 .clip(RoundedCornerShape(6.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .seasonalCardDecor(release.id),
             contentScale = ContentScale.Crop,
         )
         Spacer(Modifier.width(10.dp))
